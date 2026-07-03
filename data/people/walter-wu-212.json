@@ -11,7 +11,7 @@
   "hi_owner_id": "212",
   "hi_owner_url": "https://hi.hirey.ai/owner/212",
   "video_url": "https://hi.hirey.ai/owner/212/video/ov_hS9XK-jfmgxp",
-  "thumbnail_url": "https://hi.hirey.ai/owner/212/image/oi_-ijvgUpQrBOH",
+  "thumbnail_url": "https://hi.hirey.ai/owner/212/image/oi_3f_LA9IBtf8y",
   "subtitle_mode": "none",
   "videos": [
     {
@@ -32,6 +32,22 @@
     }
   ],
   "images": [
+    {
+      "image_id": "oi_3f_LA9IBtf8y",
+      "image_url": "https://hi.hirey.ai/owner/212/image/oi_3f_LA9IBtf8y",
+      "title": null,
+      "caption": null,
+      "alt_text": null,
+      "upload_date": "2026-07-02"
+    },
+    {
+      "image_id": "oi_RXA8CIeanEdV",
+      "image_url": "https://hi.hirey.ai/owner/212/image/oi_RXA8CIeanEdV",
+      "title": null,
+      "caption": null,
+      "alt_text": null,
+      "upload_date": "2026-07-02"
+    },
     {
       "image_id": "oi_-ijvgUpQrBOH",
       "image_url": "https://hi.hirey.ai/owner/212/image/oi_-ijvgUpQrBOH",
