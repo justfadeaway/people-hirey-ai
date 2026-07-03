@@ -46,6 +46,8 @@ P_CURATED = os.path.join(ROOT, "data", "curated-overrides.json")
 P_SLUGMAP = os.path.join(ROOT, "data", "slug-map.json")
 P_GENSLUGS = os.path.join(ROOT, "data", "generated-slugs.json")
 P_LASTMOD = os.path.join(ROOT, "data", "lastmod-state.json")
+P_APEX_SLUGS = os.path.join(ROOT, "data", "apex-slugs.json")
+APEX_SITEMAP = f"{L.APEX}/people/sitemap.xml"
 
 
 def read_json(path, default):
@@ -101,6 +103,27 @@ def bootstrap_lastmod_state() -> dict:
     return state
 
 
+def fetch_apex_slugs() -> set[str]:
+    """Slugs that have a live canonical page on hirey.ai/p/ (from the apex people sitemap).
+
+    people.hirey.ai is a legacy mirror — mirror pages must declare rel=canonical on the apex
+    page when one exists, and only self-canonicalize as a fallback (a canonical must never
+    point at a URL that doesn't resolve). The result is persisted to data/apex-slugs.json so
+    a transient fetch failure doesn't flip canonicals back and forth between runs.
+    """
+    import re
+    import urllib.request
+    try:
+        with urllib.request.urlopen(APEX_SITEMAP, timeout=30) as r:
+            txt = r.read().decode("utf-8", errors="replace")
+        slugs = set(re.findall(r"<loc>%s/p/([a-z0-9-]+)</loc>" % re.escape(L.APEX), txt))
+        write_if_changed(P_APEX_SLUGS, L.json_dumps_stable(sorted(slugs)))
+        return slugs
+    except OSError as e:
+        sys.stderr.write(f"[build] apex sitemap fetch failed ({e}); using cached apex-slugs\n")
+        return set(read_json(P_APEX_SLUGS, []) or [])
+
+
 def main() -> int:
     template = open(TEMPLATE, encoding="utf-8").read()
     feed = read_json(CACHE, {"people": []})
@@ -139,8 +162,11 @@ def main() -> int:
     # /p/<slug>.html (same bytes) — matching the curated convention so the canonical URL
     # https://people.hirey.ai/p/<slug> resolves 200 directly (the flat file) instead of
     # 301-redirecting to the trailing-slash directory form.
+    apex_slugs = fetch_apex_slugs()
     for person in generated_people:
         slug = person["person_slug"]
+        if slug in apex_slugs:
+            person["seo_canonical_url"] = L.apex_url(slug)
         page_html = L.render_page(template, person)
         write_if_changed(os.path.join(ROOT, "p", slug, "index.html"), page_html)
         write_if_changed(os.path.join(ROOT, "p", f"{slug}.html"), page_html)

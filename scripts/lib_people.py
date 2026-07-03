@@ -21,7 +21,12 @@ import string
 from typing import Any
 
 SITE = "https://people.hirey.ai"
+APEX = "https://hirey.ai"  # canonical host — people.hirey.ai is a legacy mirror
 HI = "https://hi.hirey.ai"
+
+
+def apex_url(slug: str) -> str:
+    return f"{APEX}/p/{slug}"
 
 # ── text utils ────────────────────────────────────────────────────────────────
 
@@ -368,6 +373,7 @@ def render_page(template: str, person: dict) -> str:
         "page_title": esc(f"{name} — HiRey People"),
         "meta_description": esc(truncate(person["summary"], 155)),
         "canonical_url": esc(person["canonical_url"]),
+        "seo_canonical_url": esc(person.get("seo_canonical_url") or person["canonical_url"]),
         "jsonld_block": f'<script type="application/ld+json">{jsonld}</script>',
         "agent_readable_block": f'<script type="application/json" id="hirey-agent-readable">{agent_payload}</script>',
         "agent_data_url": esc(person["agent_data_url"]),
