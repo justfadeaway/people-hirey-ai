@@ -43,6 +43,7 @@ P_PEOPLE_JSON = os.path.join(ROOT, "data", "people.json")
 P_FEED = os.path.join(ROOT, "feed.json")
 P_SITEMAP = os.path.join(ROOT, "sitemap.xml")
 P_CURATED = os.path.join(ROOT, "data", "curated-overrides.json")
+P_MET_SUPPLEMENTS = os.path.join(ROOT, "data", "met-page-supplements.json")
 P_SLUGMAP = os.path.join(ROOT, "data", "slug-map.json")
 P_GENSLUGS = os.path.join(ROOT, "data", "generated-slugs.json")
 P_LASTMOD = os.path.join(ROOT, "data", "lastmod-state.json")
@@ -87,6 +88,51 @@ def file_hash(path: str | None) -> str:
         return L.content_hash(f.read())
 
 
+def normalize_index_record(record: dict) -> dict:
+    """Keep hand-entered supplemental records in the same shape as generated index records."""
+    if not isinstance(record, dict):
+        return {}
+    slug = (record.get("person_slug") or "").strip()
+    name = (record.get("person_name") or "").strip()
+    if not slug or not name:
+        return {}
+    canonical = (record.get("canonical_url") or f"{L.SITE}/p/{slug}").strip()
+    return {
+        "schema_version": record.get("schema_version") or "hirey.people.index_record.v1",
+        "person_name": name,
+        "person_slug": slug,
+        "role": record.get("role"),
+        "headline": record.get("headline") or "",
+        "location_text": record.get("location_text") or "",
+        "summary": record.get("summary") or "",
+        "canonical_url": canonical,
+        "hi_identity_status": record.get("hi_identity_status") or "unlinked",
+        "hi_action_url": record.get("hi_action_url"),
+        "video_url": record.get("video_url") or "",
+        "thumbnail_url": record.get("thumbnail_url") or "",
+        "upload_date": record.get("upload_date"),
+        "source": record.get("source") or "connector_met_supplement",
+        "profile_avatar_url": record.get("profile_avatar_url") or record.get("thumbnail_url") or "",
+        "profile_avatar_source": record.get("profile_avatar_source") or "connector_met_photo",
+        "profile_avatar_at": record.get("profile_avatar_at") or record.get("upload_date"),
+    }
+
+
+def supplemental_index_records(path: str) -> list[dict]:
+    """Read public connector-met pages that are already published but absent from the Hi feed.
+
+    The primary Hi feed intentionally gates on owner media. Connector "met" pages are
+    consented public pages with a photo, but they can be created by a separate pipeline and
+    lag the aggregate index. This supplement keeps the public people index honest while the
+    canonical met-page publisher catches up.
+    """
+    doc = read_json(path, {})
+    return [
+        rec for rec in (normalize_index_record(r) for r in doc.get("people", []))
+        if rec
+    ]
+
+
 def bootstrap_lastmod_state() -> dict:
     """Seed lastmod-state from the existing sitemap so curated URLs keep their current lastmod
     (their content hash matches now, so they won't be bumped on the first generated run)."""
@@ -103,9 +149,16 @@ def bootstrap_lastmod_state() -> dict:
 
 def main() -> int:
     template = open(TEMPLATE, encoding="utf-8").read()
+    if not os.path.exists(CACHE):
+        sys.stderr.write(
+            f"[build] missing {CACHE}; run scripts/fetch_people_feed.py first "
+            "so generated people are not pruned from an accidental empty feed.\n"
+        )
+        return 1
     feed = read_json(CACHE, {"people": []})
     feed_people = feed.get("people") or []
     curated_slugs = set((read_json(P_CURATED, {}).get("slugs")) or [])
+    supplement_index = supplemental_index_records(P_MET_SUPPLEMENTS)
     current_index = (read_json(P_PEOPLE_JSON, {}).get("people")) or []
     slug_map = read_json(P_SLUGMAP, {})
     prev_generated = set(read_json(P_GENSLUGS, []) or [])
@@ -159,7 +212,12 @@ def main() -> int:
 
     # aggregates: curated (verbatim) + generated
     generated_index = [L.index_record(p) for p in generated_people]
-    all_index = curated_index + generated_index
+    existing_slugs = {e.get("person_slug") for e in curated_index + generated_index}
+    supplement_index = [
+        e for e in supplement_index
+        if e.get("person_slug") not in existing_slugs and e.get("person_slug") not in curated_slugs
+    ]
+    all_index = curated_index + generated_index + supplement_index
     all_index.sort(key=lambda e: ((e.get("upload_date") or ""), e.get("person_slug") or ""), reverse=True)
 
     # people.json — keep prior generated_at when the people list is unchanged (no churn).
@@ -198,10 +256,12 @@ def main() -> int:
         slug = e.get("person_slug")
         if not slug:
             continue
-        urls.append(f"{L.SITE}/p/{slug}")
-        urls.append(f"{L.SITE}/data/people/{slug}.json")
-        if os.path.exists(os.path.join(transcript_dir, f"{slug}.txt")):
-            urls.append(f"{L.SITE}/data/transcripts/{slug}.txt")
+        canonical = e.get("canonical_url") or f"{L.SITE}/p/{slug}"
+        if canonical.startswith(L.SITE):
+            urls.append(f"{L.SITE}/p/{slug}")
+            urls.append(f"{L.SITE}/data/people/{slug}.json")
+            if os.path.exists(os.path.join(transcript_dir, f"{slug}.txt")):
+                urls.append(f"{L.SITE}/data/transcripts/{slug}.txt")
     urls += [f"{L.SITE}/data/people.json", f"{L.SITE}/feed.json", f"{L.SITE}/llms.txt"]
 
     changed_urls: list[str] = []
